@@ -32,6 +32,7 @@ it from `PATH`.
 {"logfile_path": "gather/logs/nclog/audit.log", "type": "json", "datetimekey": "time"}
 {"logfile_path": "gather/logs/suricata/suricata.log", "type": "syslog", "dayfirst": true}
 {"logfile_path": "gather/logs/winhost/app.log", "type": "syslog", "timezone": "Europe/Vienna"}
+{"logfile_path": "gather/logs/web/app.log", "type": "syslog", "startregex": "\\d{4}-\\d{2}-\\d{2} "}
 ```
 
 | Key | Required | Meaning |
@@ -42,6 +43,7 @@ it from `PATH`.
 | `datetimekey` | for `json` | key that holds the timestamp |
 | `dayfirst` | no | `true` reads dates like `1/9/2026` as 1 September |
 | `timezone` | no | timezone of timestamps without one in this file, e.g. `Europe/Vienna`; overrides `--timezone` |
+| `startregex` | no | regex matched at the start of a line: a matching line starts an entry, the lines after it up to the next match belong to it (e.g. a stack trace). Reads this file as with `--multiline`, without searching the other lines for timestamps. A regex that matches no line makes the file one entry, cut at 1 000 000 characters; `--type` ignores this entry, `startregex` included |
 
 `--type` on the command line takes precedence over this file. `logreach PATH --check --interactive`
 asks for the type of every file that is not detected and appends the answers here (see
