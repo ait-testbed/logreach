@@ -125,6 +125,7 @@ it from <code>PATH</code>.</p>
 <span class="p">{</span><span class="nt">"logfile_path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"gather/logs/nclog/audit.log"</span><span class="p">,</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"json"</span><span class="p">,</span><span class="w"> </span><span class="nt">"datetimekey"</span><span class="p">:</span><span class="w"> </span><span class="s2">"time"</span><span class="p">}</span>
 <span class="p">{</span><span class="nt">"logfile_path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"gather/logs/suricata/suricata.log"</span><span class="p">,</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"syslog"</span><span class="p">,</span><span class="w"> </span><span class="nt">"dayfirst"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">}</span>
 <span class="p">{</span><span class="nt">"logfile_path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"gather/logs/winhost/app.log"</span><span class="p">,</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"syslog"</span><span class="p">,</span><span class="w"> </span><span class="nt">"timezone"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Europe/Vienna"</span><span class="p">}</span>
+<span class="p">{</span><span class="nt">"logfile_path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"gather/logs/web/app.log"</span><span class="p">,</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"syslog"</span><span class="p">,</span><span class="w"> </span><span class="nt">"startregex"</span><span class="p">:</span><span class="w"> </span><span class="s2">"\\d{4}-\\d{2}-\\d{2} "</span><span class="p">}</span>
 </code></pre></div>
 <table>
 <thead>
@@ -164,6 +165,11 @@ it from <code>PATH</code>.</p>
 <td><code>timezone</code></td>
 <td>no</td>
 <td>timezone of timestamps without one in this file, e.g. <code>Europe/Vienna</code>; overrides <code>--timezone</code></td>
+</tr>
+<tr>
+<td><code>startregex</code></td>
+<td>no</td>
+<td>regex matched at the start of a line: a matching line starts an entry, the lines after it up to the next match belong to it (e.g. a stack trace). Reads this file as with <code>--multiline</code>, without searching the other lines for timestamps. Lines before the first match are reported as lines without timestamp, so a regex that matches no line prints nothing of the file; <code>--type</code> ignores this entry, <code>startregex</code> included</td>
 </tr>
 </tbody>
 </table>

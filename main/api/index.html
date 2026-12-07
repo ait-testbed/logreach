@@ -127,7 +127,7 @@
         <span class="nb">print</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">timestamp</span><span class="p">,</span> <span class="n">item</span><span class="o">.</span><span class="n">filename</span><span class="p">,</span> <span class="n">item</span><span class="o">.</span><span class="n">lineno</span><span class="p">,</span> <span class="n">item</span><span class="o">.</span><span class="n">raw</span><span class="p">)</span>
 </code></pre></div>
 <p><code>read()</code> yields, file by file, a <code>FileEvent</code> and then the file's lines in order, as they are read.
-Each line is a <code>Logline</code> with <code>timestamp</code>, <code>raw</code>, <code>lineno</code>, <code>filename</code> and <code>reason</code>.</p>
+Each line is a <code>Logline</code> with <code>timestamp</code>, <code>raw</code>, <code>lineno</code>, <code>filename</code>, <code>end_lineno</code> (last line of a multiline entry, else <code>lineno</code>) and <code>reason</code>.</p>
 <p>Lines without timestamp are yielded too (<code>timestamp</code> is <code>None</code>, <code>reason</code> says why). They belong to the
 line with timestamp before them, e.g. a stack trace, and are in the time window if that line is.</p>
 <h2 id="file-events">File events</h2>
@@ -193,6 +193,10 @@ line with timestamp before them, e.g. a stack trace, and are in the time window 
 <tr>
 <td><code>grep</code>, <code>ignore_case</code></td>
 <td>only lines matching one of these regexes</td>
+</tr>
+<tr>
+<td><code>multiline</code></td>
+<td>a line without timestamp joins the record of the line before it: one <code>Logline</code> whose <code>raw</code> has several lines, longer records are cut at 1 000 000 characters</td>
 </tr>
 <tr>
 <td><code>logtype</code></td>
