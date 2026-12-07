@@ -39,6 +39,10 @@ class LogConfig:
     timezone: tzinfo | None = field(default=None, kw_only=True)
     # a line is read only if it matches one of these regexes; empty reads every line
     grep: list[Pattern[str]] = field(default_factory=list, kw_only=True)
+    # a line without timestamp belongs to the record of the line with timestamp before it (e.g. a stack trace)
+    multiline: bool = field(default=False, kw_only=True)
+    # a line matching this regex starts a record, the others belong to it; also switches on multiline
+    start_regex: Pattern[str] | None = field(default=None, kw_only=True)
 
     def with_timezone(self, timestamp: datetime) -> datetime:
         """Attach the config's timezone (UTC if unset) to a timestamp without

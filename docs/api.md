@@ -23,7 +23,7 @@ for item in reader.read('/var/log'):  # a file or a directory
 ```
 
 `read()` yields, file by file, a `FileEvent` and then the file's lines in order, as they are read.
-Each line is a `Logline` with `timestamp`, `raw`, `lineno`, `filename` and `reason`.
+Each line is a `Logline` with `timestamp`, `raw`, `lineno`, `filename`, `end_lineno` (last line of a multiline entry, else `lineno`) and `reason`.
 
 Lines without timestamp are yielded too (`timestamp` is `None`, `reason` says why). They belong to the
 line with timestamp before them, e.g. a stack trace, and are in the time window if that line is.
@@ -69,6 +69,7 @@ All are keyword arguments of `Logreach(...)`:
 | `begin`, `end` | `datetime`s of the time window; without timezone they are in `timezone` |
 | `timezone` | timezone of timestamps without one (default UTC) |
 | `grep`, `ignore_case` | only lines matching one of these regexes |
+| `multiline` | a line without timestamp joins the record of the line before it: one `Logline` whose `raw` has several lines, longer records are cut at 1 000 000 characters |
 | `logtype` | `'syslog'`, `'audit'`, `'access'` or `'json'` instead of detecting the type |
 | `datetime_key` | timestamp key, required for `logtype='json'` |
 | `datetime_regex` | regex whose first group is the timestamp, for the other types |

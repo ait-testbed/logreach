@@ -72,6 +72,20 @@ def test_detect_config_uses_types_file(tmp_path, types_file):
     assert config.regex_pattern.pattern == r'\A(.+?UTC)'
 
 
+def test_detect_config_reads_startregex_from_types_file(tmp_path, types_file):
+    logfile = tmp_path / 'syslog'
+    logfile.write_text(SYSLOG)
+    entries = types_file({'logfile_path': str(logfile), 'type': 'syslog', 'startregex': r'\w{3} '})
+    config = Analyzer(types_file=str(entries), ignores_file='').detect_config(str(logfile))
+    assert config.start_regex.pattern == r'\w{3} '
+
+
+def test_types_file_with_invalid_startregex_stops_the_run(types_file):
+    entries = types_file({'logfile_path': '/var/log/syslog', 'type': 'syslog', 'startregex': 'a('})
+    with pytest.raises(LogreachError, match=r'logtypes.json:1: .*'):
+        KnownLogfilePaths(str(entries))
+
+
 @pytest.mark.parametrize('entry, dayfirst', [
     pytest.param({'dayfirst': True}, True, id='set'),
     pytest.param({}, False, id='default'),

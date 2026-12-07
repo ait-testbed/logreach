@@ -3,7 +3,7 @@ from datetime import datetime
 
 import pytest
 
-from logreach.logfile import MAX_KEPT_UNPARSED, Logfile, config_factory
+from logreach.logfile import MAX_KEPT_UNPARSED, MAX_RECORD_CHARS, Logfile, config_factory
 from logreach.schemas.logfileconfig import LogType, TimestampRegex
 
 
@@ -11,13 +11,14 @@ def at(time):
     return f'Sep  1 {time} host app: x\n'
 
 
-def read(tmp_path, text, grep=(), **options):
+def read(tmp_path, text, grep=(), multiline=False, **options):
     """Read text as syslog; return the lines Logfile yields and the closed
     Logfile."""
     path = tmp_path / 'syslog'
     path.write_text(text)
     config = config_factory(str(path), LogType.SYSLOG, **options)
     config.grep = [re.compile(pattern) for pattern in grep]
+    config.multiline = multiline
     with Logfile(config) as logfile:
         lines = list(logfile)
     return lines, logfile
@@ -39,6 +40,7 @@ def test_line_without_timestamp_shares_time_window_of_line_before(tmp_path):
     text = at('13:00:00') + at('14:00:00') + 'none\n' + at('15:00:00') + 'none\n' + at('14:30:00')
     lines, _ = read(tmp_path, text, begin=datetime(2026, 9, 1, 13, 30), end=datetime(2026, 9, 1, 14, 45))
     assert [line.lineno for line in lines] == [2, 3, 6]
+    assert [line.end_lineno for line in lines] == [2, 3, 6]  # single lines end where they start
     assert (lines[1].timestamp, lines[1].reason) == (None, 'no timestamp')
 
 
@@ -60,3 +62,50 @@ def test_keeps_only_first_unparsed_lines_for_report_but_yields_all(tmp_path):
     assert len(lines) == MAX_KEPT_UNPARSED + 4
     assert logfile.unparsed_count == MAX_KEPT_UNPARSED + 3
     assert len(logfile.unparsed) == MAX_KEPT_UNPARSED
+
+
+TRACE = at('14:00:00') + 'Traceback:\n  File "x"\n'
+
+
+def test_multiline_joins_lines_without_timestamp_into_record_of_line_before(tmp_path):
+    lines, logfile = read(tmp_path, TRACE + at('15:00:00'), multiline=True)
+    assert [(line.lineno, line.raw) for line in lines] == [(1, TRACE), (4, at('15:00:00'))]
+    assert logfile.unparsed_count == 0
+    assert [line.end_lineno for line in lines] == [3, 4]
+
+
+def test_multiline_filters_and_greps_whole_records(tmp_path):
+    text = at('13:00:00') + 'Traceback:\n' + TRACE + at('15:00:00')
+    lines, _ = read(tmp_path, text, multiline=True, grep=['File'], begin=datetime(2026, 9, 1, 13, 30))
+    assert [(line.lineno, line.raw) for line in lines] == [(3, TRACE)]
+
+
+def test_multiline_lines_before_first_timestamp_are_one_unparsed_record(tmp_path):
+    lines, logfile = read(tmp_path, 'a\nb\n' + at('14:00:00'), multiline=True)
+    assert [(line.lineno, line.timestamp, line.raw) for line in lines][0] == (1, None, 'a\nb\n')
+    assert logfile.unparsed_count == 2
+
+
+def test_multiline_cuts_record_at_max_chars(tmp_path):
+    long = 'x' * (MAX_RECORD_CHARS // 2 - 100) + '\n'  # two fit after the first line, the third not
+    lines, logfile = read(tmp_path, at('14:00:00') + long * 3, multiline=True)
+    assert [line.lineno for line in lines] == [1, 4]  # line 4 no longer fits
+    assert [line.end_lineno for line in lines] == [3, 4]
+    assert sum(len(line.raw) for line in lines) == len(at('14:00:00') + long * 3)
+    assert lines[1].timestamp is None and 'longer than' in lines[1].reason
+    assert logfile.unparsed_count == 1
+
+
+def test_start_regex_keeps_times_in_continuation_lines_in_the_record(tmp_path):
+    # without startregex, the loose syslog regex would start a record at "retry at 14:00:05"
+    text = at('14:00:00') + 'Traceback:\n  retry at 14:00:05 failed\n' + at('15:00:00')
+    lines, logfile = read(tmp_path, text, start_regex=r'Sep ')  # no --multiline: startregex switches it on
+    assert [(line.lineno, line.raw) for line in lines] == [
+        (1, text[:-len(at('15:00:00'))]), (4, at('15:00:00'))]
+    assert logfile.unparsed_count == 0
+
+
+def test_start_regex_lines_before_first_start_are_unparsed(tmp_path):
+    lines, logfile = read(tmp_path, '  orphan 14:00:00 x\n' + at('14:00:00'), start_regex=r'Sep ')
+    assert [(line.lineno, line.timestamp) for line in lines][0] == (1, None)
+    assert logfile.unparsed == [(1, 'no start of entry', '  orphan 14:00:00 x\n')]

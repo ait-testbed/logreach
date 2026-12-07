@@ -139,7 +139,7 @@ class KnownLogfilePaths:
                               datetime_key=entry.get('datetimekey'),
                               datetime_regex=entry.get('datetimeregex'),
                               begin=begin, end=end, dayfirst=entry.get('dayfirst', False) or dayfirst,
-                              timezone=timezone)
+                              timezone=timezone, start_regex=entry.get('startregex'))
 
 
 class Analyzer:

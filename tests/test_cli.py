@@ -343,6 +343,15 @@ def test_plain_prints_timestamps_in_utc(make_logs, run_logreach, capsys):
     assert capsys.readouterr().out.startswith('2026-09-01T12:08:07+00:00 ')  # 14:08 in Vienna, summer time
 
 
+def test_multiline_prints_trace_with_its_line_and_exits_clean(make_logs, run_logreach, capsys):
+    logs = make_logs({'syslog': SYSLOG_1408 + '  at Foo\n  at Bar\n'})
+    printed, exit_code = run_logreach(logs / 'syslog', '--multiline')
+    assert [(line.lineno, line.raw) for line in printed] == [(1, SYSLOG_1408 + '  at Foo\n  at Bar\n')]
+    assert exit_code == 0  # the trace lines are no problems
+    run_logreach(logs / 'syslog', '--multiline', '--plain')
+    assert capsys.readouterr().out.endswith(':1:Sep  1 14:08:07 host app: x\\n  at Foo\\n  at Bar\n')
+
+
 def test_check_shows_types_instead_of_lines(make_logs, run_logreach, capsys):
     logs = make_logs({'syslog': SYSLOG, 'eve.json': EVE_JSON})
     printed, exit_code = run_logreach(logs, '--check')
@@ -437,11 +446,16 @@ def answers(monkeypatch):
 
 @pytest.mark.parametrize('name, content, typed, shown, saved', [
     pytest.param('web_php.log', WEB_PHP,
-                 ('edit', 'syslog', r'\A(.+?UTC)', 'y'),
+                 ('edit', 'syslog', r'\A(.+?UTC)', '', 'y'),  # no startregex
                  r'custom regex \A(.+?UTC) (UTC)',
                  {'type': 'syslog', 'datetimeregex': r'\A(.+?UTC)'}, id='regex'),
+    pytest.param('web_php.log', WEB_PHP + '  at Foo\n',
+                 ('edit', 'syslog', r'\A(.+?UTC)', 'a(', r'\d', 'y'),  # invalid startregex: ask again
+                 r'custom regex \A(.+?UTC) (UTC)',
+                 {'type': 'syslog', 'datetimeregex': r'\A(.+?UTC)', 'startregex': r'\d'}, id='startregex'),
     pytest.param('app.json', JSON_UNKNOWN_KEY,
-                 ('edit', 'json', 'when', 'Place/City', 'Europe/Vienna', 'y'),  # unknown timezone: ask again
+                 # unknown timezone: ask again
+                 ('edit', 'json', 'when', '', 'Place/City', 'Europe/Vienna', 'y'),
                  'json (when, Europe/Vienna)',
                  {'type': 'json', 'datetimekey': 'when', 'timezone': 'Europe/Vienna'}, id='json-timezone'),
 ])
@@ -460,9 +474,9 @@ def test_interactive_asks_again_until_the_answer_reads_timestamps(make_logs, run
     answers('edit', 'syslog', 'a(',  # invalid regex
             'edit', 'syslog', r'\A.+UTC',  # no group
             'edit', 'json',  # not json
-            'edit', 'syslog', r'\A(nomatch)',  # no timestamp found
-            'edit', 'syslog', r'\A(.+?UTC)', 'n',  # not saved
-            'edit', 'syslog', r'\A(.+?UTC)', 'y')
+            'edit', 'syslog', r'\A(nomatch)', '',  # no timestamp found
+            'edit', 'syslog', r'\A(.+?UTC)', '', 'n',  # not saved
+            'edit', 'syslog', r'\A(.+?UTC)', '', 'y')
     _, exit_code = run_logreach(logs, '--check', '-i')
     assert exit_code == 0
     assert len((tmp_path / 'logtypes.json').read_text().splitlines()) == 1

@@ -63,6 +63,21 @@ def ask_timestamp_location(path: str, logtype: LogType, console: Console) -> dic
     return entry
 
 
+def ask_start_regex(console: Console) -> str | None:
+    """Ask for the regex of lines that start an entry of several lines; None
+    skips it."""
+    while True:
+        regex: str = Prompt.ask('Regex of lines that start an entry, for entries of several lines '
+                                '(empty: none)', default='', console=console)
+        if not regex:
+            return None
+        try:
+            re.compile(regex)
+            return regex
+        except re.error as e:
+            console.print(f'Invalid regex: {e}')
+
+
 def ask_timezone(console: Console) -> str | None:
     """Ask for the timezone of timestamps without one; None keeps
     --timezone."""
@@ -110,8 +125,11 @@ def ask_and_save_logtype(path: str, error: LogTypeError, analyzer: Analyzer) -> 
             entry = ask_timestamp_location(path, logtype, console)
             if entry is None:
                 continue
+            start_regex = ask_start_regex(console)
+            if start_regex:
+                entry['startregex'] = start_regex
             config = config_factory(path, logtype, datetime_key=entry.get('datetimekey'),
-                                    datetime_regex=entry.get('datetimeregex'))
+                                    datetime_regex=entry.get('datetimeregex'), start_regex=start_regex)
             try:
                 with Logfile(config) as logfile:
                     lines = list(islice((line for line in logfile if line.timestamp is not None),
@@ -125,7 +143,8 @@ def ask_and_save_logtype(path: str, error: LogTypeError, analyzer: Analyzer) -> 
             for line in lines:
                 console.print(f'  line {line.lineno} -> {line.timestamp.isoformat()}')
             # Logfile attached UTC; ask only if the file's timestamps have no timezone of their own
-            if config.parse_timestamp(lines[0].raw).tzinfo is None:
+            # first line only: with startregex, raw is a whole entry
+            if config.parse_timestamp(lines[0].raw.split('\n', 1)[0]).tzinfo is None:
                 timezone_name = ask_timezone(console)
                 if timezone_name:
                     entry['timezone'] = timezone_name
