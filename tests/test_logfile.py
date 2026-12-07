@@ -91,3 +91,18 @@ def test_multiline_cuts_record_at_max_chars(tmp_path):
     assert sum(len(line.raw) for line in lines) == len(at('14:00:00') + long * 3)
     assert lines[1].timestamp is None and 'longer than' in lines[1].reason
     assert logfile.unparsed_count == 1
+
+
+def test_start_regex_keeps_times_in_continuation_lines_in_the_record(tmp_path):
+    # without startregex, the loose syslog regex would start a record at "retry at 14:00:05"
+    text = at('14:00:00') + 'Traceback:\n  retry at 14:00:05 failed\n' + at('15:00:00')
+    lines, logfile = read(tmp_path, text, start_regex=r'Sep ')  # no --multiline: startregex switches it on
+    assert [(line.lineno, line.raw) for line in lines] == [
+        (1, text[:-len(at('15:00:00'))]), (4, at('15:00:00'))]
+    assert logfile.unparsed_count == 0
+
+
+def test_start_regex_lines_before_first_start_are_unparsed(tmp_path):
+    lines, logfile = read(tmp_path, '  orphan 14:00:00 x\n' + at('14:00:00'), start_regex=r'Sep ')
+    assert [(line.lineno, line.timestamp) for line in lines][0] == (1, None)
+    assert logfile.unparsed == [(1, 'no start of entry', '  orphan 14:00:00 x\n')]

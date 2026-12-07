@@ -446,11 +446,16 @@ def answers(monkeypatch):
 
 @pytest.mark.parametrize('name, content, typed, shown, saved', [
     pytest.param('web_php.log', WEB_PHP,
-                 ('edit', 'syslog', r'\A(.+?UTC)', 'y'),
+                 ('edit', 'syslog', r'\A(.+?UTC)', '', 'y'),  # no startregex
                  r'custom regex \A(.+?UTC) (UTC)',
                  {'type': 'syslog', 'datetimeregex': r'\A(.+?UTC)'}, id='regex'),
+    pytest.param('web_php.log', WEB_PHP + '  at Foo\n',
+                 ('edit', 'syslog', r'\A(.+?UTC)', 'a(', r'\d', 'y'),  # invalid startregex: ask again
+                 r'custom regex \A(.+?UTC) (UTC)',
+                 {'type': 'syslog', 'datetimeregex': r'\A(.+?UTC)', 'startregex': r'\d'}, id='startregex'),
     pytest.param('app.json', JSON_UNKNOWN_KEY,
-                 ('edit', 'json', 'when', 'Place/City', 'Europe/Vienna', 'y'),  # unknown timezone: ask again
+                 # unknown timezone: ask again
+                 ('edit', 'json', 'when', '', 'Place/City', 'Europe/Vienna', 'y'),
                  'json (when, Europe/Vienna)',
                  {'type': 'json', 'datetimekey': 'when', 'timezone': 'Europe/Vienna'}, id='json-timezone'),
 ])
@@ -469,9 +474,9 @@ def test_interactive_asks_again_until_the_answer_reads_timestamps(make_logs, run
     answers('edit', 'syslog', 'a(',  # invalid regex
             'edit', 'syslog', r'\A.+UTC',  # no group
             'edit', 'json',  # not json
-            'edit', 'syslog', r'\A(nomatch)',  # no timestamp found
-            'edit', 'syslog', r'\A(.+?UTC)', 'n',  # not saved
-            'edit', 'syslog', r'\A(.+?UTC)', 'y')
+            'edit', 'syslog', r'\A(nomatch)', '',  # no timestamp found
+            'edit', 'syslog', r'\A(.+?UTC)', '', 'n',  # not saved
+            'edit', 'syslog', r'\A(.+?UTC)', '', 'y')
     _, exit_code = run_logreach(logs, '--check', '-i')
     assert exit_code == 0
     assert len((tmp_path / 'logtypes.json').read_text().splitlines()) == 1

@@ -50,7 +50,8 @@ def is_empty(path: str | Path) -> bool:
 def config_factory(logfile_path: str, logtype: LogType, allow_empty_timestamp: bool = True,
                    datetime_key: str | None = None, datetime_regex: str | None = None,
                    begin: datetime | None = None, end: datetime | None = None,
-                   dayfirst: bool = False, timezone: tzinfo | None = None) -> LogConfig:
+                   dayfirst: bool = False, timezone: tzinfo | None = None,
+                   start_regex: str | None = None) -> LogConfig:
     """Build the config that tells Logfile how to read timestamps from a
     logfile.
 
@@ -60,18 +61,20 @@ def config_factory(logfile_path: str, logtype: LogType, allow_empty_timestamp: b
     default regex from TimestampRegex if none is given.
     dayfirst reads ambiguous dates like 1/9/2026 as day/month.
     timezone is attached to timestamps without one (None: UTC).
+    start_regex: a line matching it starts a record (multiline for this file).
     """
+    start_pattern = re.compile(start_regex) if start_regex else None
     if logtype == LogType.JSON:
         if not datetime_key:
             raise ValueError('type json needs a datetimekey for the timestamp')
         return JsonLogConfig(logfile_path=Path(logfile_path), datetime_key=datetime_key,
                              begin=begin, end=end, allow_empty_timestamp=allow_empty_timestamp,
-                             dayfirst=dayfirst, timezone=timezone)
+                             dayfirst=dayfirst, timezone=timezone, start_regex=start_pattern)
 
     regex = datetime_regex or DEFAULT_TIMESTAMP_REGEX[logtype].value
     return RegexLogConfig(logfile_path=Path(logfile_path), regex_pattern=re.compile(regex),
                           begin=begin, end=end, allow_empty_timestamp=allow_empty_timestamp,
-                          dayfirst=dayfirst, timezone=timezone)
+                          dayfirst=dayfirst, timezone=timezone, start_regex=start_pattern)
 
 
 class Logfile:
@@ -117,7 +120,7 @@ class Logfile:
         """
         if not self.filehandle:
             raise LogreachError('Logfile is not open for reading')
-        if self.config.multiline:
+        if self.config.multiline or self.config.start_regex:
             return self._next_record()
         for line in self.filehandle:
             self.lineno += 1
@@ -133,16 +136,25 @@ class Logfile:
 
     def _next_record(self) -> Logline:
         """Multiline: return the next record in the time window that matches
-        the grep: a line with timestamp and the lines without one after it,
-        becomes on entry
+        the grep: a line with timestamp and the lines without one after it
+        become one entry.
 
-        lines after a record reaches MAX_RECORD_CHARS count as unparsed.
+        With the config's start_regex, a line matching it starts an entry
+        instead, and the other lines are not searched for timestamps.
+
+        Lines after a record reaches MAX_RECORD_CHARS count as unparsed.
         """
         assert self.filehandle
+        start_regex = self.config.start_regex
         for line in self.filehandle:
             self.lineno += 1
-            timestamp, reason = self._parse_timestamp(line)
-            if timestamp is None and self._record is not None:
+            if start_regex:
+                starts = start_regex.match(line) is not None
+                timestamp, reason = self._parse_timestamp(line) if starts else (None, 'no start of entry')
+            else:
+                timestamp, reason = self._parse_timestamp(line)
+                starts = timestamp is not None
+            if not starts and self._record is not None:
                 if self._record_chars + len(line) <= MAX_RECORD_CHARS:
                     self._record_lines.append(line)
                     self._record_chars += len(line)
@@ -166,7 +178,7 @@ class Logfile:
         raise StopIteration
 
     def _take_record(self) -> Logline | None:
-        """End the record being read (can be mulstiline); return it if it is in
+        """End the record being read (can be multiline); return it if it is in
         the time window and matches the grep."""
         record, self._record = self._record, None
         if record is None:

@@ -27,6 +27,7 @@ logreach gather/logs --begin '2026-09-01 14:00' --plain | sort
 
 # keep stack traces and other lines without timestamp with the line before them, as one record:
 # --grep searches the whole record, --plain prints it on one line with \n between its lines
+# a "startregex" in logtypes.json does this for one file, and says exactly where an entry starts
 logreach app.log --multiline --grep 'NullPointerException'
 
 # only show the detected type of each file and the problems found
