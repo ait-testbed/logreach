@@ -106,7 +106,8 @@ class Logreach:
     def __init__(self, *, logtype: LogType | str | None = None, datetime_key: str | None = None,
                  datetime_regex: str | None = None, dayfirst: bool = False, timezone: tzinfo = UTC,
                  begin: datetime | None = None, end: datetime | None = None, grep: Iterable[str] = (),
-                 ignore_case: bool = False, require_timestamp: bool = False, fail_fast: bool = False,
+                 ignore_case: bool = False, multiline: bool = False, require_timestamp: bool = False,
+                 fail_fast: bool = False,
                  types_file: str | None = None, ignores_file: str | None = None,
                  ignored_extensions: Iterable[str] = (),
                  on_undetermined: Callable[[str, LogTypeError, Analyzer], bool] | None = None):
@@ -136,6 +137,7 @@ class Logreach:
         self.datetime_regex = datetime_regex
         self.dayfirst = dayfirst
         self.timezone = timezone
+        self.multiline = multiline
         self.require_timestamp = require_timestamp
         self.fail_fast = fail_fast
         self.on_undetermined = on_undetermined
@@ -184,6 +186,7 @@ class Logreach:
                                                  begin=self.begin, end=self.end, dayfirst=self.dayfirst,
                                                  timezone=self.timezone)
         config.grep = self.grep
+        config.multiline = self.multiline
         return config
 
     def _read_file(self, path: str, ignored: str | None) -> Iterator[Logline | FileEvent]:

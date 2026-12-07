@@ -25,6 +25,10 @@ logreach gather/logs --begin '2026-09-01 14:00' --grep 'password' --grep 'sudo:.
 # one line per log line, "timestamp path:lineno:line", e.g. to sort the lines of all files by time
 logreach gather/logs --begin '2026-09-01 14:00' --plain | sort
 
+# keep stack traces and other lines without timestamp with the line before them, as one record:
+# --grep searches the whole record, --plain prints it on one line with \n between its lines
+logreach app.log --multiline --grep 'NullPointerException'
+
 # only show the detected type of each file and the problems found
 logreach gather/logs --check
 

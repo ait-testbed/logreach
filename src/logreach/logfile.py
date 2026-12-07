@@ -16,6 +16,9 @@ logger = logging.getLogger(__name__)
 
 # lines without timestamp that Logfile keeps for reporting; the rest are only counted
 MAX_KEPT_UNPARSED = 5
+# characters of a multi-line record kept in memory; the lines after it are yielded as records without
+# timestamp
+MAX_RECORD_CHARS = 1_000_000
 
 DEFAULT_TIMESTAMP_REGEX = {
     LogType.SYSLOG: TimestampRegex.SYSLOG,
@@ -87,6 +90,10 @@ class Logfile:
         # lines skipped because they have no timestamp: the first few as (lineno, reason, line), and a count
         self.unparsed: list[tuple[int, str, str]] = []
         self.unparsed_count: int = 0
+        # multiline: the record being read, its lines and their length in characters
+        self._record: Logline | None = None
+        self._record_lines: list[str] = []
+        self._record_chars: int = 0
 
     def __enter__(self) -> Self:
         self.open()
@@ -110,15 +117,65 @@ class Logfile:
         """
         if not self.filehandle:
             raise LogreachError('Logfile is not open for reading')
+        if self.config.multiline:
+            return self._next_record()
         for line in self.filehandle:
             self.lineno += 1
             timestamp, reason = self._parse_timestamp(line)
             if timestamp is not None:
                 self.last_timestamp = timestamp
+            else:
+                self._add_unparsed(line, reason)
             if self.config.in_range(self.last_timestamp) and self.config.matches(line):
                 return Logline(timestamp=timestamp, raw=line, lineno=self.lineno,
                                filename=str(self.config.logfile_path), reason=reason)
         raise StopIteration
+
+    def _next_record(self) -> Logline:
+        """Multiline: return the next record in the time window that matches
+        the grep: a line with timestamp and the lines without one after it,
+        becomes on entry
+
+        lines after a record reaches MAX_RECORD_CHARS count as unparsed.
+        """
+        assert self.filehandle
+        for line in self.filehandle:
+            self.lineno += 1
+            timestamp, reason = self._parse_timestamp(line)
+            if timestamp is None and self._record is not None:
+                if self._record_chars + len(line) <= MAX_RECORD_CHARS:
+                    self._record_lines.append(line)
+                    self._record_chars += len(line)
+                    if self._record.timestamp is None:
+                        self.unparsed_count += 1
+                    continue
+                reason = f'record longer than {MAX_RECORD_CHARS} characters, rest of it'
+            if timestamp is None:
+                self._add_unparsed(line, reason)
+            done = self._take_record()
+            if timestamp is not None:
+                self.last_timestamp = timestamp
+            self._record = Logline(timestamp=timestamp, raw='', lineno=self.lineno,
+                                   filename=str(self.config.logfile_path), reason=reason)
+            self._record_lines, self._record_chars = [line], len(line)
+            if done:
+                return done
+        done = self._take_record()
+        if done:
+            return done
+        raise StopIteration
+
+    def _take_record(self) -> Logline | None:
+        """End the record being read (can be mulstiline); return it if it is in
+        the time window and matches the grep."""
+        record, self._record = self._record, None
+        if record is None:
+            return None
+        record.raw = ''.join(self._record_lines)
+        self._record_lines, self._record_chars = [], 0
+        if self.config.in_range(self.last_timestamp) and self.config.matches(record.raw):
+            return record
+        return None
 
     def open(self) -> None:
         if not self.filehandle:
@@ -130,27 +187,27 @@ class Logfile:
             self.filehandle = None
             self.lineno = 0
             self.last_timestamp = None
+            self._record, self._record_lines, self._record_chars = None, [], 0
         else:
             logger.warning("Won't close the file since it is not open")
 
     def _parse_timestamp(self, line: str) -> tuple[datetime | None, str | None]:
         """Return the timestamp of line, with the config's timezone attached if
-        it has none, and None as reason.
-
-        A line without timestamp is recorded in unparsed and returns
-        (None, why), or raises DateTimeNotFound if empty timestamps are
-        not allowed.
-        """
-        reason = 'no timestamp'
+        it has none, and None as reason; or (None, why) for a line without
+        timestamp."""
         try:
             timestamp = self.config.parse_timestamp(line)
         except NoTimestamp as e:
-            timestamp, reason = None, str(e)
-        if timestamp is not None:
-            return self.config.with_timezone(timestamp), None
+            return None, str(e)
+        if timestamp is None:
+            return None, 'no timestamp'
+        return self.config.with_timezone(timestamp), None
+
+    def _add_unparsed(self, line: str, reason: str | None) -> None:
+        """Record a line without timestamp in unparsed, or raise
+        DateTimeNotFound if empty timestamps are not allowed."""
         if not self.config.allow_empty_timestamp:
             raise DateTimeNotFound(f'line {self.lineno}: {reason}')
         self.unparsed_count += 1
         if len(self.unparsed) < MAX_KEPT_UNPARSED:
-            self.unparsed.append((self.lineno, reason, line))
-        return None, reason
+            self.unparsed.append((self.lineno, reason or 'no timestamp', line))

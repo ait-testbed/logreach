@@ -41,7 +41,9 @@ def plain_line(logline: Logline) -> str:
     The timestamp is in UTC.
     """
     timestamp = logline.timestamp.astimezone(UTC).isoformat() if logline.timestamp else '-'
-    return f'{timestamp} {logline.filename}:{logline.lineno}:{logline.raw.rstrip("\r\n")}\n'
+    # a multi-line record stays one output line: its line breaks become a literal \n
+    raw = logline.raw.rstrip('\r\n').replace('\n', '\\n')
+    return f'{timestamp} {logline.filename}:{logline.lineno}:{raw}\n'
 
 
 def enable_debug() -> None:
@@ -85,6 +87,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument('--grep', action='append', metavar='REGEX',
                         help='print only lines matching this regex; repeat it to print lines matching any')
     parser.add_argument('--ignore-case', action='store_true', help='--grep ignores upper and lower case')
+    parser.add_argument('--multiline', action='store_true',
+                        help='a line without timestamp belongs to the line with timestamp before it, e.g. a '
+                             'stack trace: they are printed and grepped as one record')
     parser.add_argument('--timezone', default='UTC', type=parsed_timezone,
                         help='timezone of timestamps without one, in the logs and in --begin / --end, '
                              'e.g. Europe/Vienna; a "timezone" in the types file overrides it per file')
@@ -159,7 +164,8 @@ def main() -> None:
         logreach = Logreach(logtype=args.type, datetime_key=args.datetime_key,
                             datetime_regex=args.datetime_regex, dayfirst=args.dayfirst,
                             timezone=args.timezone, begin=args.begin, end=args.end, grep=args.grep or (),
-                            ignore_case=args.ignore_case, require_timestamp=args.require_timestamp,
+                            ignore_case=args.ignore_case, multiline=args.multiline,
+                            require_timestamp=args.require_timestamp,
                             fail_fast=args.fail_fast, types_file=args.types_file,
                             ignores_file=args.ignore_file, ignored_extensions=ignored_extensions,
                             on_undetermined=ask_logtype if args.interactive else None)
