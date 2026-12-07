@@ -43,7 +43,7 @@ it from `PATH`.
 | `datetimekey` | for `json` | key that holds the timestamp |
 | `dayfirst` | no | `true` reads dates like `1/9/2026` as 1 September |
 | `timezone` | no | timezone of timestamps without one in this file, e.g. `Europe/Vienna`; overrides `--timezone` |
-| `startregex` | no | regex matched at the start of a line: a matching line starts an entry, the lines after it up to the next match belong to it (e.g. a stack trace). Reads this file as with `--multiline`, without searching the other lines for timestamps. A regex that matches no line makes the file one entry, cut at 1 000 000 characters; `--type` ignores this entry, `startregex` included |
+| `startregex` | no | regex matched at the start of a line: a matching line starts an entry, the lines after it up to the next match belong to it (e.g. a stack trace). Reads this file as with `--multiline`, without searching the other lines for timestamps. Lines before the first match are reported as lines without timestamp, so a regex that matches no line prints nothing of the file; `--type` ignores this entry, `startregex` included |
 
 `--type` on the command line takes precedence over this file. `logreach PATH --check --interactive`
 asks for the type of every file that is not detected and appends the answers here (see
