@@ -131,7 +131,8 @@ class Logfile:
                 self._add_unparsed(line, reason)
             if self.config.in_range(self.last_timestamp) and self.config.matches(line):
                 return Logline(timestamp=timestamp, raw=line, lineno=self.lineno,
-                               filename=str(self.config.logfile_path), reason=reason)
+                               filename=str(self.config.logfile_path), end_lineno=self.lineno,
+                               reason=reason)
         raise StopIteration
 
     def _next_record(self) -> Logline:
@@ -184,6 +185,7 @@ class Logfile:
         if record is None:
             return None
         record.raw = ''.join(self._record_lines)
+        record.end_lineno = record.lineno + len(self._record_lines) - 1
         self._record_lines, self._record_chars = [], 0
         if self.config.in_range(self.last_timestamp) and self.config.matches(record.raw):
             return record

@@ -40,6 +40,7 @@ def test_line_without_timestamp_shares_time_window_of_line_before(tmp_path):
     text = at('13:00:00') + at('14:00:00') + 'none\n' + at('15:00:00') + 'none\n' + at('14:30:00')
     lines, _ = read(tmp_path, text, begin=datetime(2026, 9, 1, 13, 30), end=datetime(2026, 9, 1, 14, 45))
     assert [line.lineno for line in lines] == [2, 3, 6]
+    assert [line.end_lineno for line in lines] == [2, 3, 6]  # single lines end where they start
     assert (lines[1].timestamp, lines[1].reason) == (None, 'no timestamp')
 
 
@@ -70,6 +71,7 @@ def test_multiline_joins_lines_without_timestamp_into_record_of_line_before(tmp_
     lines, logfile = read(tmp_path, TRACE + at('15:00:00'), multiline=True)
     assert [(line.lineno, line.raw) for line in lines] == [(1, TRACE), (4, at('15:00:00'))]
     assert logfile.unparsed_count == 0
+    assert [line.end_lineno for line in lines] == [3, 4]
 
 
 def test_multiline_filters_and_greps_whole_records(tmp_path):
@@ -88,6 +90,7 @@ def test_multiline_cuts_record_at_max_chars(tmp_path):
     long = 'x' * (MAX_RECORD_CHARS // 2 - 100) + '\n'  # two fit after the first line, the third not
     lines, logfile = read(tmp_path, at('14:00:00') + long * 3, multiline=True)
     assert [line.lineno for line in lines] == [1, 4]  # line 4 no longer fits
+    assert [line.end_lineno for line in lines] == [3, 4]
     assert sum(len(line.raw) for line in lines) == len(at('14:00:00') + long * 3)
     assert lines[1].timestamp is None and 'longer than' in lines[1].reason
     assert logfile.unparsed_count == 1

@@ -23,7 +23,7 @@ for item in reader.read('/var/log'):  # a file or a directory
 ```
 
 `read()` yields, file by file, a `FileEvent` and then the file's lines in order, as they are read.
-Each line is a `Logline` with `timestamp`, `raw`, `lineno`, `filename` and `reason`.
+Each line is a `Logline` with `timestamp`, `raw`, `lineno`, `filename`, `end_lineno` (last line of a multiline entry, else `lineno`) and `reason`.
 
 Lines without timestamp are yielded too (`timestamp` is `None`, `reason` says why). They belong to the
 line with timestamp before them, e.g. a stack trace, and are in the time window if that line is.
