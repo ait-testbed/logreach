@@ -121,7 +121,8 @@ class Logreach:
                 re.compile(datetime_regex)
             except re.error as e:
                 raise ValueError(f'invalid datetime_regex {datetime_regex!r}: {e}')
-        flags = re.IGNORECASE if ignore_case else 0
+        # MULTILINE: ^ and $ match at each line of a multiline entry; single lines are unaffected
+        flags = re.MULTILINE | (re.IGNORECASE if ignore_case else 0)
         try:
             self.grep = [re.compile(pattern, flags) for pattern in grep]
         except re.error as e:
