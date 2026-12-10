@@ -57,6 +57,8 @@
     <ul class="current">
     <li class="toctree-l2"><a class="reference internal" href="#examples">Examples</a>
     </li>
+    <li class="toctree-l2"><a class="reference internal" href="#output-saved-to-a-file-depends-on-the-terminal-width">Output saved to a file depends on the terminal width</a>
+    </li>
     <li class="toctree-l2"><a class="reference internal" href="#how-the-type-is-chosen">How the type is chosen</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#timezones">Timezones</a>
@@ -127,6 +129,9 @@ logreach<span class="w"> </span>gather/logs<span class="w"> </span>--begin<span 
 <span class="c1"># only the lines in the window that match any of the regexes (--ignore-case for any case)</span>
 logreach<span class="w"> </span>gather/logs<span class="w"> </span>--begin<span class="w"> </span><span class="s1">'2026-09-01 14:00'</span><span class="w"> </span>--grep<span class="w"> </span><span class="s1">'password'</span><span class="w"> </span>--grep<span class="w"> </span><span class="s1">'sudo:.*'</span>
 
+<span class="c1"># leave out lines that match any of these regexes; with --grep, a line must match a --grep and no --grep-exclude</span>
+logreach<span class="w"> </span>gather/logs<span class="w"> </span>--grep<span class="w"> </span><span class="s1">'sudo:'</span><span class="w"> </span>--grep-exclude<span class="w"> </span><span class="s1">'pam_unix'</span><span class="w"> </span>--grep-exclude<span class="w"> </span><span class="s1">'CRON'</span>
+
 <span class="c1"># one line per log line, "timestamp path:lineno:line", e.g. to sort the lines of all files by time</span>
 logreach<span class="w"> </span>gather/logs<span class="w"> </span>--begin<span class="w"> </span><span class="s1">'2026-09-01 14:00'</span><span class="w"> </span>--plain<span class="w"> </span><span class="p">|</span><span class="w"> </span>sort
 
@@ -157,6 +162,13 @@ logreach<span class="w"> </span>web_php.log<span class="w"> </span>--type<span c
 
 <span class="c1"># read dates like 1/9/2026 as 1 September</span>
 logreach<span class="w"> </span>suricata.log<span class="w"> </span>--dayfirst
+</code></pre></div>
+<h2 id="output-saved-to-a-file-depends-on-the-terminal-width">Output saved to a file depends on the terminal width</h2>
+<p>The default output fits entries to the terminal width, even when redirected to a file. The same
+command can therefore give a different number of lines on each run, with the same entries. For a
+stable file:</p>
+<div class="highlight"><pre><span></span><code><span class="nv">COLUMNS</span><span class="o">=</span><span class="m">200</span><span class="w"> </span>logreach<span class="w"> </span>gather/logs<span class="w"> </span>&gt;<span class="w"> </span>out<span class="w">   </span><span class="c1"># fixed width</span>
+logreach<span class="w"> </span>gather/logs<span class="w"> </span>--plain<span class="w"> </span>&gt;<span class="w"> </span>out<span class="w">       </span><span class="c1"># one line per entry</span>
 </code></pre></div>
 <h2 id="how-the-type-is-chosen">How the type is chosen</h2>
 <p>For each file, the first source that applies wins:</p>
