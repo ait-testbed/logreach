@@ -169,7 +169,7 @@ class Logfile:
 
         With the config's start_regex, a line matching it starts a
         record, and only such lines are searched for a timestamp.
-        Without start_regex,a line with a timestamp starts a record.
+        Without start_regex, a line with a timestamp starts a record.
         """
         start_regex = self.config.start_regex
         if start_regex:
