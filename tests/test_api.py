@@ -89,6 +89,7 @@ def test_creates_no_files_by_default(tmp_path, monkeypatch, make_logs):
     ({'datetime_key': 'ts'}, ValueError),
     ({'logtype': 'syslog', 'datetime_regex': 'a('}, ValueError),
     ({'grep': ['a(']}, ValueError),
+    ({'grep_exclude': ['a(']}, ValueError),
     ({'begin': '2026-09-01'}, TypeError),
 ])
 def test_invalid_options(kwargs, error):

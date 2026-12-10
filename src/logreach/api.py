@@ -106,6 +106,7 @@ class Logreach:
     def __init__(self, *, logtype: LogType | str | None = None, datetime_key: str | None = None,
                  datetime_regex: str | None = None, dayfirst: bool = False, timezone: tzinfo = UTC,
                  begin: datetime | None = None, end: datetime | None = None, grep: Iterable[str] = (),
+                 grep_exclude: Iterable[str] = (),
                  ignore_case: bool = False, multiline: bool = False, require_timestamp: bool = False,
                  fail_fast: bool = False,
                  types_file: str | None = None, ignores_file: str | None = None,
@@ -125,6 +126,7 @@ class Logreach:
         flags = re.MULTILINE | (re.IGNORECASE if ignore_case else 0)
         try:
             self.grep = [re.compile(pattern, flags) for pattern in grep]
+            self.grep_exclude = [re.compile(pattern, flags) for pattern in grep_exclude]
         except re.error as e:
             raise ValueError(f'invalid grep regex {e.pattern!r}: {e}')
         for name, value in (('begin', begin), ('end', end)):
@@ -187,6 +189,7 @@ class Logreach:
                                                  begin=self.begin, end=self.end, dayfirst=self.dayfirst,
                                                  timezone=self.timezone)
         config.grep = self.grep
+        config.grep_exclude = self.grep_exclude
         config.multiline = self.multiline
         return config
 

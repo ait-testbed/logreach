@@ -317,6 +317,10 @@ def test_fail_fast_stops_within_a_file(make_logs, run_logreach, capsys):
     pytest.param(('--grep', 'session 17'), [], id='case-sensitive'),
     pytest.param(('--grep', 'session 17', '--ignore-case'), [2], id='ignore-case'),
     pytest.param(('--grep', 'Session', '--begin', '2026-09-01 14:08:30'), [2], id='within-time-window'),
+    pytest.param(('--grep-exclude', 'Session 17'), [1], id='exclude'),
+    pytest.param(('--grep-exclude', '16', '--grep-exclude', '17'), [], id='exclude-any-of-several'),
+    pytest.param(('--grep', 'Session', '--grep-exclude', 'session 16',
+                 '--ignore-case'), [2], id='grep-and-exclude'),
 ])
 def test_grep_prints_only_matching_lines(make_logs, run_logreach, extra_args, linenos):
     logs = make_logs({'syslog': SYSLOG})
@@ -412,6 +416,12 @@ def test_invalid_datetimeregex_is_a_usage_error(run_logreach, tmp_path, capsys):
     _, exit_code = run_logreach(tmp_path, '--type', 'syslog', '--datetime-regex', 'a(')
     assert exit_code == 2
     assert "invalid --datetime-regex regex 'a('" in capsys.readouterr().err
+
+
+def test_invalid_grep_exclude_regex_is_a_usage_error(run_logreach, tmp_path, capsys):
+    _, exit_code = run_logreach(tmp_path, '--grep-exclude', 'a(')
+    assert exit_code == 2
+    assert "invalid --grep-exclude regex 'a('" in capsys.readouterr().err
 
 
 def test_invalid_grep_regex_is_a_usage_error(run_logreach, tmp_path, capsys):

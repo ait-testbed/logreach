@@ -11,13 +11,14 @@ def at(time):
     return f'Sep  1 {time} host app: x\n'
 
 
-def read(tmp_path, text, grep=(), multiline=False, **options):
+def read(tmp_path, text, grep=(), multiline=False, grep_exclude=(), **options):
     """Read text as syslog; return the lines Logfile yields and the closed
     Logfile."""
     path = tmp_path / 'syslog'
     path.write_text(text)
     config = config_factory(str(path), LogType.SYSLOG, **options)
     config.grep = [re.compile(pattern) for pattern in grep]
+    config.grep_exclude = [re.compile(pattern) for pattern in grep_exclude]
     config.multiline = multiline
     with Logfile(config) as logfile:
         lines = list(logfile)
@@ -72,6 +73,12 @@ def test_multiline_joins_lines_without_timestamp_into_record_of_line_before(tmp_
     assert [(line.lineno, line.raw) for line in lines] == [(1, TRACE), (4, at('15:00:00'))]
     assert logfile.unparsed_count == 0
     assert [line.end_lineno for line in lines] == [3, 4]
+
+
+def test_grep_exclude_drops_whole_multiline_record(tmp_path):
+    text = at('14:00:00') + '  at Foo\n' + at('14:01:00') + '  at Bar\n'
+    lines, _ = read(tmp_path, text, multiline=True, grep_exclude=['Foo'])
+    assert [line.lineno for line in lines] == [3]
 
 
 def test_multiline_filters_and_greps_whole_records(tmp_path):
