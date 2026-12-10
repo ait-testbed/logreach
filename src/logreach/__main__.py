@@ -46,6 +46,23 @@ def plain_line(logline: Logline) -> str:
     return f'{timestamp} {logline.filename}:{logline.lineno}:{raw}\n'
 
 
+def print_line(logline: Logline, plain: bool) -> None:
+    if plain:
+        sys.stdout.write(plain_line(logline))
+    else:
+        print_logline(logline)
+
+
+def print_file_event(event: FileEvent) -> None:
+    """--check: how a file is read, or why it is skipped; undetermined and
+    failed files are listed as problems instead."""
+    # plain stdout instead of rich, which would wrap long paths
+    if event.status == FileStatus.READ:
+        sys.stdout.write(f'{event.path}: {event.message}\n')
+    elif event.status == FileStatus.SKIPPED:
+        sys.stdout.write(f'{event.path}: skipped ({event.message})\n')
+
+
 def enable_debug() -> None:
     """Print the debug messages of logreach (not of other libraries) to stderr,
     so stdout keeps only the output."""
@@ -179,18 +196,14 @@ def main() -> None:
         sys.exit(2)
 
     try:
-        for item in logreach.read(args.path):
-            if isinstance(item, FileEvent):
-                # plain stdout instead of rich, which would wrap long paths
-                if args.check and item.status == FileStatus.READ:
-                    sys.stdout.write(f'{item.path}: {item.message}\n')
-                elif args.check and item.status == FileStatus.SKIPPED:
-                    sys.stdout.write(f'{item.path}: skipped ({item.message})\n')
-            elif not args.check and item.timestamp is not None:  # lines without timestamp are reported
-                if args.plain:
-                    sys.stdout.write(plain_line(item))
-                else:
-                    print_logline(item)
+        if args.check:
+            for event in logreach.check(args.path):
+                print_file_event(event)
+        else:
+            for item in logreach.read(args.path):
+                # file events are shown only with --check; lines without timestamp are listed as problems
+                if isinstance(item, Logline) and item.timestamp is not None:
+                    print_line(item, args.plain)
     except KeyboardInterrupt:
         sys.exit(1)
 
