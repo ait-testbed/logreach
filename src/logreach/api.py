@@ -125,6 +125,9 @@ class Logreach:
                 raise ValueError(f'invalid datetime_regex {datetime_regex!r}: {e}')
         # MULTILINE: ^ and $ match at each line of a multiline entry; single lines are unaffected
         flags = re.MULTILINE | (re.IGNORECASE if ignore_case else 0)
+        # a str is an iterable too: 'CRON' would become the regexes C, R, O and N
+        if isinstance(grep, str) or isinstance(grep_exclude, str):
+            raise TypeError('grep and grep_exclude take a list of regexes, not a str')
         try:
             self.grep = [re.compile(pattern, flags) for pattern in grep]
             self.grep_exclude = [re.compile(pattern, flags) for pattern in grep_exclude]
