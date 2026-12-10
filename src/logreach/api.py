@@ -132,7 +132,7 @@ class Logreach:
             self.grep = [re.compile(pattern, flags) for pattern in grep]
             self.grep_exclude = [re.compile(pattern, flags) for pattern in grep_exclude]
         except re.error as e:
-            raise ValueError(f'invalid grep regex {e.pattern!r}: {e}')
+            raise ValueError(f'invalid grep or grep_exclude regex {e.pattern!r}: {e}')
         for name, value in (('begin', begin), ('end', end)):
             if value is not None and not isinstance(value, datetime):
                 raise TypeError(f'{name} must be a datetime, not {type(value).__name__}')
