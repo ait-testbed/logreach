@@ -146,37 +146,61 @@ class Logfile:
         Lines after a record reaches MAX_RECORD_CHARS count as unparsed.
         """
         assert self.filehandle
-        start_regex = self.config.start_regex
         for line in self.filehandle:
             self.lineno += 1
-            if start_regex:
-                starts = start_regex.match(line) is not None
-                timestamp, reason = self._parse_timestamp(line) if starts else (None, 'no start of entry')
-            else:
-                timestamp, reason = self._parse_timestamp(line)
-                starts = timestamp is not None
+            starts, timestamp, reason = self._parse_line(line)
             if not starts and self._record is not None:
                 if self._record_chars + len(line) <= MAX_RECORD_CHARS:
-                    self._record_lines.append(line)
-                    self._record_chars += len(line)
-                    if self._record.timestamp is None:
-                        self.unparsed_count += 1
+                    self._append_to_record(line)
                     continue
+                # the record is full: this line starts a new record, without timestamp
                 reason = f'record longer than {MAX_RECORD_CHARS} characters, rest of it'
-            if timestamp is None:
-                self._add_unparsed(line, reason)
-            done = self._take_record()
-            if timestamp is not None:
-                self.last_timestamp = timestamp
-            self._record = Logline(timestamp=timestamp, raw='', lineno=self.lineno,
-                                   filename=str(self.config.logfile_path), reason=reason)
-            self._record_lines, self._record_chars = [line], len(line)
+            done = self._start_record(line, timestamp, reason)
             if done:
                 return done
         done = self._take_record()
         if done:
             return done
         raise StopIteration
+
+    def _parse_line(self, line: str) -> tuple[bool, datetime | None, str | None]:
+        """Does line start a new record? Also return its timestamp, or None and
+        the reason it has none.
+
+        With the config's start_regex, a line matching it starts a
+        record, and only such lines are searched for a timestamp.
+        Without start_regex,a line with a timestamp starts a record.
+        """
+        start_regex = self.config.start_regex
+        if start_regex:
+            if not start_regex.match(line):
+                return False, None, 'no start of entry'
+            timestamp, reason = self._parse_timestamp(line)
+            return True, timestamp, reason
+        timestamp, reason = self._parse_timestamp(line)
+        return timestamp is not None, timestamp, reason
+
+    def _append_to_record(self, line: str) -> None:
+        """Add a line that does not start a record to the record being read."""
+        assert self._record is not None
+        self._record_lines.append(line)
+        self._record_chars += len(line)
+        if self._record.timestamp is None:  # the whole record has no timestamp, so each line counts
+            self.unparsed_count += 1
+
+    def _start_record(self, line: str, timestamp: datetime | None, reason: str | None) -> Logline | None:
+        """End the record being read and start a new one with line; return the
+        ended record if it is in the time window and matches the grep."""
+        if timestamp is None:
+            self._add_unparsed(line, reason)
+        # before last_timestamp moves on: the ended record is checked against its own timestamp
+        done = self._take_record()
+        if timestamp is not None:
+            self.last_timestamp = timestamp
+        self._record = Logline(timestamp=timestamp, raw='', lineno=self.lineno,
+                               filename=str(self.config.logfile_path), reason=reason)
+        self._record_lines, self._record_chars = [line], len(line)
+        return done
 
     def _take_record(self) -> Logline | None:
         """End the record being read (can be multiline); return it if it is in
