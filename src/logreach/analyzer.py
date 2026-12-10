@@ -129,7 +129,11 @@ class KnownLogfilePaths:
                    timezone: tzinfo | None = None) -> LogConfig:
         """Build the config stored for path in the types file.
 
-        Its dayfirst and timezone take precedence over the arguments.
+        The entry's settings combine with the arguments (e.g. --timezone and
+        --dayfirst). What has precedence works like this:
+        - timezone: the entry's wins; without one, the argument is used.
+        - dayfirst: on if the entry or the argument says so. "dayfirst":
+          false in the entry does not switch --dayfirst off.
         """
         entry = self.data[path]
         if 'timezone' in entry:
@@ -137,7 +141,6 @@ class KnownLogfilePaths:
                 timezone = ZoneInfo(entry['timezone'])
             except (ZoneInfoNotFoundError, ValueError):
                 raise LogreachError(f'unknown timezone {entry["timezone"]!r}')
-        # dayfirst is on if the entry or the argument switches it on: an entry cannot switch it off
         return config_factory(path, LogType(entry['type']), allow_empty_timestamp=allow_empty_timestamp,
                               datetime_key=entry.get('datetimekey'),
                               datetime_regex=entry.get('datetimeregex'),
