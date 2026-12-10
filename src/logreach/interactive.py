@@ -14,7 +14,8 @@ from rich.text import Text
 from logreach.analyzer import MAX_FIRST_LINE_CHARS, Analyzer
 from logreach.exceptions import FILE_ERRORS, LogTypeError
 from logreach.logfile import DEFAULT_TIMESTAMP_REGEX, Logfile, config_factory, open_text
-from logreach.schemas.logfileconfig import LogType
+from logreach.schemas.logfileconfig import LogConfig, LogType
+from logreach.schemas.logline import Logline
 
 
 class Answer(Enum):
@@ -120,36 +121,54 @@ def ask_and_save_logtype(path: str, error: LogTypeError, analyzer: Analyzer) -> 
                 analyzer.ignores.add(re.escape(path) + r'\Z')
                 return Answer.IGNORED
 
-            logtype = LogType(Prompt.ask('Log type', choices=[logtype.value for logtype in LogType],
-                                         console=console))
-            entry = ask_timestamp_location(path, logtype, console)
-            if entry is None:
-                continue
-            start_regex = ask_start_regex(console)
-            if start_regex:
-                entry['startregex'] = start_regex
-            config = config_factory(path, logtype, datetime_key=entry.get('datetimekey'),
-                                    datetime_regex=entry.get('datetimeregex'), start_regex=start_regex)
-            try:
-                with Logfile(config) as logfile:
-                    lines = list(islice((line for line in logfile if line.timestamp is not None),
-                                        PREVIEW_LINES))
-            except FILE_ERRORS as e:
-                console.print(f'Cannot read {path} as {logtype.value}: {e}')
-                continue
-            if not lines:
-                console.print(f'No line has a timestamp when read as {logtype.value}.')
-                continue
-            for line in lines:
-                console.print(f'  line {line.lineno} -> {line.timestamp.isoformat()}')
-            # Logfile attached UTC; ask only if the file's timestamps have no timezone of their own
-            # first line only: with startregex, raw is a whole entry
-            if config.parse_timestamp(lines[0].raw.split('\n', 1)[0]).tzinfo is None:
-                timezone_name = ask_timezone(console)
-                if timezone_name:
-                    entry['timezone'] = timezone_name
-            if Confirm.ask(Text(f'Save in {types.types_file}?'), default=True, console=console):
+            entry = ask_entry(path, console)
+            if entry and Confirm.ask(Text(f'Save in {types.types_file}?'), default=True, console=console):
                 types.add(entry)
                 return Answer.SAVED
     except EOFError:  # input closed: leave this file undetermined
         return Answer.SKIPPED
+
+
+def ask_entry(path: str, console: Console) -> dict[str, str] | None:
+    """Ask for the log type of path and how to read it, then show the first
+    lines read that way.
+
+    Returns the types file entry, or None if the answer does not read
+    timestamps.
+    """
+    logtype = LogType(Prompt.ask('Log type', choices=[t.value for t in LogType], console=console))
+    entry = ask_timestamp_location(path, logtype, console)
+    if entry is None:
+        return None
+    start_regex = ask_start_regex(console)
+    if start_regex:
+        entry['startregex'] = start_regex
+    config = config_factory(path, logtype, datetime_key=entry.get('datetimekey'),
+                            datetime_regex=entry.get('datetimeregex'), start_regex=start_regex)
+    try:
+        lines = preview_lines(config)
+    except FILE_ERRORS as e:
+        console.print(f'Cannot read {path} as {logtype.value}: {e}')
+        return None
+    if not lines:
+        console.print(f'No line has a timestamp when read as {logtype.value}.')
+        return None
+    for line in lines:
+        console.print(f'  line {line.lineno} -> {line.timestamp.isoformat()}')
+
+    # Logfile attached UTC to every timestamp, so parse again to see the file's own timezone;
+    # first line only: with startregex, raw is a whole entry
+    first_line = lines[0].raw.split('\n', 1)[0]
+    has_own_timezone = config.parse_timestamp(first_line).tzinfo is not None
+    if not has_own_timezone:
+        timezone_name = ask_timezone(console)
+        if timezone_name:
+            entry['timezone'] = timezone_name
+    return entry
+
+
+def preview_lines(config: LogConfig) -> list[Logline]:
+    """The first PREVIEW_LINES lines of the file that have a timestamp."""
+    with Logfile(config) as logfile:
+        with_timestamp = (line for line in logfile if line.timestamp is not None)
+        return list(islice(with_timestamp, PREVIEW_LINES))
