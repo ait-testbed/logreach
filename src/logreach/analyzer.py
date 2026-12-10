@@ -45,7 +45,9 @@ def append_line(path: str, line: str) -> None:
     with open(path, 'a+') as file:
         file.seek(0)
         text = file.read()
-        file.write(('\n' if text and not text.endswith('\n') else '') + line + '\n')
+        if text and not text.endswith('\n'):  # finish the last line first
+            file.write('\n')
+        file.write(line + '\n')
 
 
 class IgnoreList:
@@ -127,7 +129,11 @@ class KnownLogfilePaths:
                    timezone: tzinfo | None = None) -> LogConfig:
         """Build the config stored for path in the types file.
 
-        Its dayfirst and timezone take precedence over the arguments.
+        The entry's settings combine with the arguments (e.g. --timezone and
+        --dayfirst). What has precedence works like this:
+        - timezone: the entry's wins; without one, the argument is used.
+        - dayfirst: on if the entry or the argument says so. "dayfirst":
+          false in the entry does not switch --dayfirst off.
         """
         entry = self.data[path]
         if 'timezone' in entry:
@@ -166,9 +172,11 @@ class Analyzer:
         no raise LogTypeError.
         """
         try:
-            datetime_key = json_timestamp_key(path) if logtype == LogType.JSON else None
-            if logtype == LogType.JSON and datetime_key is None:
-                raise LogTypeError(f'No known timestamp key in {path}')
+            datetime_key = None
+            if logtype == LogType.JSON:
+                datetime_key = json_timestamp_key(path)
+                if datetime_key is None:
+                    raise LogTypeError(f'No known timestamp key in {path}')
             config = config_factory(path, logtype, datetime_key=datetime_key,
                                     allow_empty_timestamp=allow_empty_timestamp)
             # get back first line that parses as logtype

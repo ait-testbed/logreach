@@ -46,6 +46,23 @@ def plain_line(logline: Logline) -> str:
     return f'{timestamp} {logline.filename}:{logline.lineno}:{raw}\n'
 
 
+def print_line(logline: Logline, plain: bool) -> None:
+    if plain:
+        sys.stdout.write(plain_line(logline))
+    else:
+        print_logline(logline)
+
+
+def print_file_event(event: FileEvent) -> None:
+    """--check: how a file is read, or why it is skipped; undetermined and
+    failed files are listed as problems instead."""
+    # plain stdout instead of rich, which would wrap long paths
+    if event.status == FileStatus.READ:
+        sys.stdout.write(f'{event.path}: {event.message}\n')
+    elif event.status == FileStatus.SKIPPED:
+        sys.stdout.write(f'{event.path}: skipped ({event.message})\n')
+
+
 def enable_debug() -> None:
     """Print the debug messages of logreach (not of other libraries) to stderr,
     so stdout keeps only the output."""
@@ -86,7 +103,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument('--end', help='filter logs until this timestamp', type=parsed_datetime)
     parser.add_argument('--grep', action='append', metavar='REGEX',
                         help='print only lines matching this regex; repeat it to print lines matching any')
-    parser.add_argument('--ignore-case', action='store_true', help='--grep ignores upper and lower case')
+    parser.add_argument('--grep-exclude', action='append', metavar='REGEX',
+                        help='do not print lines matching this regex, even if they match --grep; repeatable')
+    parser.add_argument('--ignore-case', action='store_true',
+                        help='--grep and --grep-exclude ignore upper and lower case')
     parser.add_argument('--multiline', action='store_true',
                         help='a line without timestamp belongs to the line with timestamp before it, e.g. a '
                              'stack trace: they are printed and grepped as one record')
@@ -127,7 +147,8 @@ def parse_args() -> argparse.Namespace:
         parser.error('--type json requires --datetime-key')
     if (args.datetime_key or args.datetime_regex) and not args.type:
         parser.error('--datetime-key and --datetime-regex require --type')
-    regexes = [('--datetime-regex', args.datetime_regex), *(('--grep', p) for p in args.grep or ())]
+    regexes = [('--datetime-regex', args.datetime_regex), *(('--grep', p) for p in args.grep or ()),
+               *(('--grep-exclude', p) for p in args.grep_exclude or ())]
     for option, pattern in regexes:
         try:
             re.compile(pattern or '')
@@ -144,8 +165,8 @@ def parse_args() -> argparse.Namespace:
             parser.error('--interactive requires a --types-file to save the answers in')
         if not sys.stdin.isatty():
             parser.error('--interactive needs a terminal to ask questions')
-    if args.grep and args.check and not args.quiet:
-        sys.stderr.write('--grep is ignored with --check\n')
+    if (args.grep or args.grep_exclude) and args.check and not args.quiet:
+        sys.stderr.write('--grep and --grep-exclude are ignored with --check\n')
     return args
 
 
@@ -164,6 +185,7 @@ def main() -> None:
         logreach = Logreach(logtype=args.type, datetime_key=args.datetime_key,
                             datetime_regex=args.datetime_regex, dayfirst=args.dayfirst,
                             timezone=args.timezone, begin=args.begin, end=args.end, grep=args.grep or (),
+                            grep_exclude=args.grep_exclude or (),
                             ignore_case=args.ignore_case, multiline=args.multiline,
                             require_timestamp=args.require_timestamp,
                             fail_fast=args.fail_fast, types_file=args.types_file,
@@ -174,18 +196,14 @@ def main() -> None:
         sys.exit(2)
 
     try:
-        for item in logreach.read(args.path):
-            if isinstance(item, FileEvent):
-                # plain stdout instead of rich, which would wrap long paths
-                if args.check and item.status == FileStatus.READ:
-                    sys.stdout.write(f'{item.path}: {item.message}\n')
-                elif args.check and item.status == FileStatus.SKIPPED:
-                    sys.stdout.write(f'{item.path}: skipped ({item.message})\n')
-            elif not args.check and item.timestamp is not None:  # lines without timestamp are reported
-                if args.plain:
-                    sys.stdout.write(plain_line(item))
-                else:
-                    print_logline(item)
+        if args.check:
+            for event in logreach.check(args.path):
+                print_file_event(event)
+        else:
+            for item in logreach.read(args.path):
+                # file events are shown only with --check; lines without timestamp are listed as problems
+                if isinstance(item, Logline) and item.timestamp is not None:
+                    print_line(item, args.plain)
     except KeyboardInterrupt:
         sys.exit(1)
 

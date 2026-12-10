@@ -84,7 +84,8 @@ def iter_logfiles(path: str, analyzer: Analyzer) -> Iterator[tuple[str, str | No
         for file in files:
             filepath = os.path.join(root, file)
             target = os.path.realpath(filepath)
-            if os.path.islink(filepath) and os.path.commonpath([top, target]) != top:
+            outside_top = os.path.commonpath([top, target]) != top
+            if os.path.islink(filepath) and outside_top:
                 yield filepath, f'symlink to {target} outside {path}'
             else:
                 yield filepath, analyzer.ignores.ignore_reason(filepath)
@@ -106,6 +107,7 @@ class Logreach:
     def __init__(self, *, logtype: LogType | str | None = None, datetime_key: str | None = None,
                  datetime_regex: str | None = None, dayfirst: bool = False, timezone: tzinfo = UTC,
                  begin: datetime | None = None, end: datetime | None = None, grep: Iterable[str] = (),
+                 grep_exclude: Iterable[str] = (),
                  ignore_case: bool = False, multiline: bool = False, require_timestamp: bool = False,
                  fail_fast: bool = False,
                  types_file: str | None = None, ignores_file: str | None = None,
@@ -123,10 +125,14 @@ class Logreach:
                 raise ValueError(f'invalid datetime_regex {datetime_regex!r}: {e}')
         # MULTILINE: ^ and $ match at each line of a multiline entry; single lines are unaffected
         flags = re.MULTILINE | (re.IGNORECASE if ignore_case else 0)
+        # a str is an iterable too: 'CRON' would become the regexes C, R, O and N
+        if isinstance(grep, str) or isinstance(grep_exclude, str):
+            raise TypeError('grep and grep_exclude take a list of regexes, not a str')
         try:
             self.grep = [re.compile(pattern, flags) for pattern in grep]
+            self.grep_exclude = [re.compile(pattern, flags) for pattern in grep_exclude]
         except re.error as e:
-            raise ValueError(f'invalid grep regex {e.pattern!r}: {e}')
+            raise ValueError(f'invalid grep or grep_exclude regex {e.pattern!r}: {e}')
         for name, value in (('begin', begin), ('end', end)):
             if value is not None and not isinstance(value, datetime):
                 raise TypeError(f'{name} must be a datetime, not {type(value).__name__}')
@@ -187,6 +193,7 @@ class Logreach:
                                                  begin=self.begin, end=self.end, dayfirst=self.dayfirst,
                                                  timezone=self.timezone)
         config.grep = self.grep
+        config.grep_exclude = self.grep_exclude
         config.multiline = self.multiline
         return config
 
@@ -205,7 +212,8 @@ class Logreach:
         try:
             config = self.make_config(path)
         except LogTypeError as e:
-            if not (self.on_undetermined and self.on_undetermined(path, e, self.analyzer)):
+            saved_answer = self.on_undetermined is not None and self.on_undetermined(path, e, self.analyzer)
+            if not saved_answer:
                 self.problems.add_undetermined(str(e))
                 yield FileEvent(path, FileStatus.UNDETERMINED, str(e))
                 return

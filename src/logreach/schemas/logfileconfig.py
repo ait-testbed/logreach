@@ -39,6 +39,8 @@ class LogConfig:
     timezone: tzinfo | None = field(default=None, kw_only=True)
     # a line is read only if it matches one of these regexes; empty reads every line
     grep: list[Pattern[str]] = field(default_factory=list, kw_only=True)
+    # a line matching any of these regexes is not read, even if it matches grep
+    grep_exclude: list[Pattern[str]] = field(default_factory=list, kw_only=True)
     # a line without timestamp belongs to the record of the line with timestamp before it (e.g. a stack trace)
     multiline: bool = field(default=False, kw_only=True)
     # a line matching this regex starts a record, the others belong to it; also switches on multiline
@@ -52,7 +54,11 @@ class LogConfig:
         return timestamp
 
     def matches(self, line: str) -> bool:
-        return not self.grep or any(pattern.search(line) for pattern in self.grep)
+        if any(pattern.search(line) for pattern in self.grep_exclude):
+            return False
+        if not self.grep:
+            return True
+        return any(pattern.search(line) for pattern in self.grep)
 
     def in_range(self, timestamp: datetime | None) -> bool:
         """None (a line before the first timestamp) is in range only without a

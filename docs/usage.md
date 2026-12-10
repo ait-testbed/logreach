@@ -22,6 +22,9 @@ logreach gather/logs --begin '2026-09-01 14:00' --end '2026-09-01 15:00'
 # only the lines in the window that match any of the regexes (--ignore-case for any case)
 logreach gather/logs --begin '2026-09-01 14:00' --grep 'password' --grep 'sudo:.*'
 
+# leave out lines that match any of these regexes; with --grep, a line must match a --grep and no --grep-exclude
+logreach gather/logs --grep 'sudo:' --grep-exclude 'pam_unix' --grep-exclude 'CRON'
+
 # one line per log line, "timestamp path:lineno:line", e.g. to sort the lines of all files by time
 logreach gather/logs --begin '2026-09-01 14:00' --plain | sort
 
@@ -52,6 +55,17 @@ logreach web_php.log --type syslog --datetime-regex '\A(.+?UTC)'
 
 # read dates like 1/9/2026 as 1 September
 logreach suricata.log --dayfirst
+```
+
+## Output saved to a file depends on the terminal width
+
+The default output fits entries to the terminal width, even when redirected to a file. The same
+command can therefore give a different number of lines on each run, with the same entries. For a
+stable file:
+
+```bash
+COLUMNS=200 logreach gather/logs > out   # fixed width
+logreach gather/logs --plain > out       # one line per entry
 ```
 
 ## How the type is chosen
