@@ -54,6 +54,17 @@ logreach web_php.log --type syslog --datetime-regex '\A(.+?UTC)'
 logreach suricata.log --dayfirst
 ```
 
+## Output saved to a file depends on the terminal width
+
+The default output fits entries to the terminal width, even when redirected to a file. The same
+command can therefore give a different number of lines on each run, with the same entries. For a
+stable file:
+
+```bash
+COLUMNS=200 logreach gather/logs > out   # fixed width
+logreach gather/logs --plain > out       # one line per entry
+```
+
 ## How the type is chosen
 
 For each file, the first source that applies wins:
