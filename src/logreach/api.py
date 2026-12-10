@@ -84,7 +84,8 @@ def iter_logfiles(path: str, analyzer: Analyzer) -> Iterator[tuple[str, str | No
         for file in files:
             filepath = os.path.join(root, file)
             target = os.path.realpath(filepath)
-            if os.path.islink(filepath) and os.path.commonpath([top, target]) != top:
+            outside_top = os.path.commonpath([top, target]) != top
+            if os.path.islink(filepath) and outside_top:
                 yield filepath, f'symlink to {target} outside {path}'
             else:
                 yield filepath, analyzer.ignores.ignore_reason(filepath)
@@ -208,7 +209,8 @@ class Logreach:
         try:
             config = self.make_config(path)
         except LogTypeError as e:
-            if not (self.on_undetermined and self.on_undetermined(path, e, self.analyzer)):
+            saved_answer = self.on_undetermined is not None and self.on_undetermined(path, e, self.analyzer)
+            if not saved_answer:
                 self.problems.add_undetermined(str(e))
                 yield FileEvent(path, FileStatus.UNDETERMINED, str(e))
                 return

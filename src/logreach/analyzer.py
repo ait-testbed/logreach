@@ -45,7 +45,9 @@ def append_line(path: str, line: str) -> None:
     with open(path, 'a+') as file:
         file.seek(0)
         text = file.read()
-        file.write(('\n' if text and not text.endswith('\n') else '') + line + '\n')
+        if text and not text.endswith('\n'):  # finish the last line first
+            file.write('\n')
+        file.write(line + '\n')
 
 
 class IgnoreList:
@@ -135,6 +137,7 @@ class KnownLogfilePaths:
                 timezone = ZoneInfo(entry['timezone'])
             except (ZoneInfoNotFoundError, ValueError):
                 raise LogreachError(f'unknown timezone {entry["timezone"]!r}')
+        # dayfirst is on if the entry or the argument switches it on: an entry cannot switch it off
         return config_factory(path, LogType(entry['type']), allow_empty_timestamp=allow_empty_timestamp,
                               datetime_key=entry.get('datetimekey'),
                               datetime_regex=entry.get('datetimeregex'),
@@ -166,9 +169,11 @@ class Analyzer:
         no raise LogTypeError.
         """
         try:
-            datetime_key = json_timestamp_key(path) if logtype == LogType.JSON else None
-            if logtype == LogType.JSON and datetime_key is None:
-                raise LogTypeError(f'No known timestamp key in {path}')
+            datetime_key = None
+            if logtype == LogType.JSON:
+                datetime_key = json_timestamp_key(path)
+                if datetime_key is None:
+                    raise LogTypeError(f'No known timestamp key in {path}')
             config = config_factory(path, logtype, datetime_key=datetime_key,
                                     allow_empty_timestamp=allow_empty_timestamp)
             # get back first line that parses as logtype
