@@ -3,6 +3,7 @@ and save the answers in the types file."""
 
 import json
 import re
+from datetime import datetime, tzinfo
 from enum import Enum
 from itertools import islice
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -12,7 +13,7 @@ from rich.prompt import Confirm, Prompt
 from rich.text import Text
 
 from logreach.analyzer import MAX_FIRST_LINE_CHARS, Analyzer
-from logreach.exceptions import FILE_ERRORS, LogTypeError
+from logreach.exceptions import FILE_ERRORS, LogTypeError, NoTimestamp
 from logreach.logfile import DEFAULT_TIMESTAMP_REGEX, Logfile, config_factory, open_text
 from logreach.schemas.logfileconfig import LogConfig, LogType
 from logreach.schemas.logline import Logline
@@ -157,14 +158,26 @@ def ask_entry(path: str, console: Console) -> dict[str, str] | None:
         console.print(f'  line {line.lineno} -> {line.timestamp.isoformat()}')
 
     # Logfile attached UTC to every timestamp, so parse again to see the file's own timezone;
-    # first line only: with startregex, raw is a whole entry
-    first_line = lines[0].raw.split('\n', 1)[0]
-    has_own_timezone = config.parse_timestamp(first_line).tzinfo is not None
+    # with startregex, raw is a whole entry and the timestamp can be on any of its lines
+    has_own_timezone = timestamp_line_timezone(config, lines[0].raw) is not None
     if not has_own_timezone:
         timezone_name = ask_timezone(console)
         if timezone_name:
             entry['timezone'] = timezone_name
     return entry
+
+
+def timestamp_line_timezone(config: LogConfig, raw: str) -> tzinfo | None:
+    """The file's own timezone: of the first timestamp in raw (one line or a
+    whole entry), parsed without Logfile, which attaches UTC."""
+    for line in raw.splitlines(keepends=True):
+        try:
+            timestamp: datetime | None = config.parse_timestamp(line)
+        except NoTimestamp:
+            continue
+        if timestamp is not None:
+            return timestamp.tzinfo
+    return None
 
 
 def preview_lines(config: LogConfig) -> list[Logline]:

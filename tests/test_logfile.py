@@ -116,3 +116,20 @@ def test_start_regex_lines_before_first_start_are_unparsed(tmp_path):
     lines, logfile = read(tmp_path, '  orphan 14:00:00 x\n' + at('14:00:00'), start_regex=r'Sep ')
     assert [(line.lineno, line.timestamp) for line in lines][0] == (1, None)
     assert logfile.unparsed == [(1, 'no start of entry', '  orphan 14:00:00 x\n')]
+
+
+ENTRY = '--- event\n' + at('14:00:00') + '  detail\n'
+
+
+def test_start_regex_takes_timestamp_from_later_line_of_entry(tmp_path):
+    lines, logfile = read(tmp_path, ENTRY + '--- event\n' + at('15:00:00'), start_regex=r'---',
+                          begin=datetime(2026, 9, 1, 14, 30))
+    assert [(line.lineno, line.timestamp.hour, line.reason) for line in lines] == [(4, 15, None)]
+    assert logfile.unparsed_count == 0
+
+
+def test_start_regex_entry_without_any_timestamp_is_unparsed(tmp_path):
+    lines, logfile = read(tmp_path, '--- event\n  detail\n' + ENTRY, start_regex=r'---')
+    assert [(line.lineno, line.timestamp is None) for line in lines] == [(1, True), (3, False)]
+    assert logfile.unparsed == [(1, 'no timestamp', '--- event\n')]
+    assert logfile.unparsed_count == 2
