@@ -97,6 +97,8 @@ class Logfile:
         self._record: Logline | None = None
         self._record_lines: list[str] = []
         self._record_chars: int = 0
+        # the record began at a start of entry, so its other lines may hold the timestamp
+        self._record_search: bool = False
 
     def __enter__(self) -> Self:
         self.open()
@@ -141,7 +143,8 @@ class Logfile:
         become one entry.
 
         With the config's start_regex, a line matching it starts an entry
-        instead, and the other lines are not searched for timestamps.
+        instead. The entry is then checked for the first timestamp
+        on any of its lines.
 
         Lines after a record reaches MAX_RECORD_CHARS count as unparsed.
         """
@@ -155,7 +158,7 @@ class Logfile:
                     continue
                 # the record is full: this line starts a new record, without timestamp
                 reason = f'record longer than {MAX_RECORD_CHARS} characters, rest of it'
-            done = self._start_record(line, timestamp, reason)
+            done = self._start_record(line, timestamp, reason, search=starts)
             if done:
                 return done
         done = self._take_record()
@@ -185,14 +188,15 @@ class Logfile:
         assert self._record is not None
         self._record_lines.append(line)
         self._record_chars += len(line)
-        if self._record.timestamp is None:  # the whole record has no timestamp, so each line counts
-            self.unparsed_count += 1
 
-    def _start_record(self, line: str, timestamp: datetime | None, reason: str | None) -> Logline | None:
+    def _start_record(self, line: str, timestamp: datetime | None, reason: str | None,
+                      search: bool = False) -> Logline | None:
         """End the record being read and start a new one with line; return the
-        ended record if it is in the time window and matches the grep."""
-        if timestamp is None:
-            self._add_unparsed(line, reason)
+        ended record if it is in the time window and matches the grep.
+
+        search: line starts an entry, so if it has no timestamp, the record's
+        other lines are searched for one once the record has ended.
+        """
         # before last_timestamp moves on: the ended record is checked against its own timestamp
         done = self._take_record()
         if timestamp is not None:
@@ -200,6 +204,7 @@ class Logfile:
         self._record = Logline(timestamp=timestamp, raw='', lineno=self.lineno,
                                filename=str(self.config.logfile_path), reason=reason)
         self._record_lines, self._record_chars = [line], len(line)
+        self._record_search = search
         return done
 
     def _take_record(self) -> Logline | None:
@@ -208,11 +213,30 @@ class Logfile:
         record, self._record = self._record, None
         if record is None:
             return None
-        record.raw = ''.join(self._record_lines)
-        record.end_lineno = record.lineno + len(self._record_lines) - 1
+        lines = self._record_lines
         self._record_lines, self._record_chars = [], 0
+        record.raw = ''.join(lines)
+        record.end_lineno = record.lineno + len(lines) - 1
+
+        if record.timestamp is None and self._record_search:
+            record.timestamp = self._first_timestamp(lines[1:])
+            if record.timestamp is not None:
+                record.reason = None
+                self.last_timestamp = record.timestamp
+
+        if record.timestamp is None:  # the whole record has no timestamp, so each line counts
+            self._add_unparsed(lines[0], record.reason, record.lineno)
+            self.unparsed_count += len(lines) - 1
         if self.config.in_range(self.last_timestamp) and self.config.matches(record.raw):
             return record
+        return None
+
+    def _first_timestamp(self, lines: list[str]) -> datetime | None:
+        """The timestamp of the first of lines that has one, or None."""
+        for line in lines:
+            timestamp, _ = self._parse_timestamp(line)
+            if timestamp is not None:
+                return timestamp
         return None
 
     def open(self) -> None:
@@ -241,11 +265,15 @@ class Logfile:
             return None, 'no timestamp'
         return self.config.with_timezone(timestamp), None
 
-    def _add_unparsed(self, line: str, reason: str | None) -> None:
+    def _add_unparsed(self, line: str, reason: str | None, lineno: int | None = None) -> None:
         """Record a line without timestamp in unparsed, or raise
-        DateTimeNotFound if empty timestamps are not allowed."""
+        DateTimeNotFound if empty timestamps are not allowed.
+
+        lineno: of line, if it is not the line just read.
+        """
+        lineno = lineno or self.lineno
         if not self.config.allow_empty_timestamp:
-            raise DateTimeNotFound(f'line {self.lineno}: {reason}')
+            raise DateTimeNotFound(f'line {lineno}: {reason}')
         self.unparsed_count += 1
         if len(self.unparsed) < MAX_KEPT_UNPARSED:
-            self.unparsed.append((self.lineno, reason or 'no timestamp', line))
+            self.unparsed.append((lineno, reason or 'no timestamp', line))
