@@ -97,8 +97,8 @@ class Logfile:
         self._record: Logline | None = None
         self._record_lines: list[str] = []
         self._record_chars: int = 0
-        # the record began at a start of entry, so its other lines may hold the timestamp
-        self._record_search: bool = False
+        # the record is an entry whose start line has no timestamp: its other lines may hold one
+        self._search_later_lines: bool = False
 
     def __enter__(self) -> Self:
         self.open()
@@ -158,7 +158,8 @@ class Logfile:
                     continue
                 # the record is full: this line starts a new record, without timestamp
                 reason = f'record longer than {MAX_RECORD_CHARS} characters, rest of it'
-            done = self._start_record(line, timestamp, reason, search=starts)
+            done = self._start_record(line, timestamp, reason,
+                                      search_later_lines=starts and timestamp is None)
             if done:
                 return done
         done = self._take_record()
@@ -171,8 +172,10 @@ class Logfile:
         the reason it has none.
 
         With the config's start_regex, a line matching it starts a
-        record, and only such lines are searched for a timestamp.
-        Without start_regex, a line with a timestamp starts a record.
+        record, and only such lines are parsed here; the other lines of
+        an entry are searched for a timestamp in _take_record, if its
+        first line has none. Without start_regex, a line with a
+        timestamp starts a record.
         """
         start_regex = self.config.start_regex
         if start_regex:
@@ -190,12 +193,12 @@ class Logfile:
         self._record_chars += len(line)
 
     def _start_record(self, line: str, timestamp: datetime | None, reason: str | None,
-                      search: bool = False) -> Logline | None:
+                      search_later_lines: bool = False) -> Logline | None:
         """End the record being read and start a new one with line; return the
         ended record if it is in the time window and matches the grep.
 
-        search: line starts an entry, so if it has no timestamp, the record's
-        other lines are searched for one once the record has ended.
+        search_later_lines: line starts an entry but has no timestamp, so the
+        record's other lines are searched for one once the record has ended.
         """
         # before last_timestamp moves on: the ended record is checked against its own timestamp
         done = self._take_record()
@@ -204,7 +207,7 @@ class Logfile:
         self._record = Logline(timestamp=timestamp, raw='', lineno=self.lineno,
                                filename=str(self.config.logfile_path), reason=reason)
         self._record_lines, self._record_chars = [line], len(line)
-        self._record_search = search
+        self._search_later_lines = search_later_lines
         return done
 
     def _take_record(self) -> Logline | None:
@@ -218,7 +221,7 @@ class Logfile:
         record.raw = ''.join(lines)
         record.end_lineno = record.lineno + len(lines) - 1
 
-        if record.timestamp is None and self._record_search:
+        if self._search_later_lines:
             record.timestamp = self._first_timestamp(lines[1:])
             if record.timestamp is not None:
                 record.reason = None
