@@ -274,7 +274,8 @@ class Logfile:
 
         lineno: of line, if it is not the line just read.
         """
-        lineno = lineno or self.lineno
+        if lineno is None:
+            lineno = self.lineno
         if not self.config.allow_empty_timestamp:
             raise DateTimeNotFound(f'line {lineno}: {reason}')
         self.unparsed_count += 1
