@@ -236,6 +236,10 @@ class Logfile:
 
     def _first_timestamp(self, lines: list[str]) -> datetime | None:
         """The timestamp of the first of lines that has one, or None."""
+        # shortcut: body lines are parsed like start lines, so a bare time in them (e.g. "retry in 00:00:30")
+        # becomes the entry's timestamp with today's date, and with a loose custom datetime_regex a "1.5" can
+        # switch the config to Unix epochs for the rest of the file; upgrade to accepting only lines with a
+        # date if entries put text before their timestamp line
         for line in lines:
             timestamp, _ = self._parse_timestamp(line)
             if timestamp is not None:
