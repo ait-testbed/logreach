@@ -169,7 +169,7 @@ it from <code>PATH</code>.</p>
 <tr>
 <td><code>startregex</code></td>
 <td>no</td>
-<td>regex matched at the start of a line: a matching line starts an entry, the lines after it up to the next match belong to it (e.g. a stack trace). Reads this file as with <code>--multiline</code>, without searching the other lines for timestamps. Lines before the first match are reported as lines without timestamp, so a regex that matches no line prints nothing of the file; <code>--type</code> ignores this entry, <code>startregex</code> included</td>
+<td>regex matched at the start of a line: a matching line starts an entry, the lines after it up to the next match belong to it (e.g. a stack trace). Reads this file as with <code>--multiline</code>; an entry whose first line has no timestamp takes the first timestamp found on its other lines. Lines before the first match are reported as lines without timestamp, so a regex that matches no line prints nothing of the file; <code>--type</code> ignores this entry, <code>startregex</code> included</td>
 </tr>
 </tbody>
 </table>
