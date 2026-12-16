@@ -13,7 +13,7 @@ from rich.text import Text
 
 from logreach.analyzer import MAX_FIRST_LINE_CHARS, Analyzer
 from logreach.exceptions import FILE_ERRORS, LogTypeError
-from logreach.logfile import DEFAULT_TIMESTAMP_REGEX, Logfile, config_factory, open_text
+from logreach.logfile import DEFAULT_TIMESTAMP_REGEX, Logfile, config_factory, first_timestamp, open_text
 from logreach.schemas.logfileconfig import LogConfig, LogType
 from logreach.schemas.logline import Logline
 
@@ -157,9 +157,9 @@ def ask_entry(path: str, console: Console) -> dict[str, str] | None:
         console.print(f'  line {line.lineno} -> {line.timestamp.isoformat()}')
 
     # Logfile attached UTC to every timestamp, so parse again to see the file's own timezone;
-    # first line only: with startregex, raw is a whole entry
-    first_line = lines[0].raw.split('\n', 1)[0]
-    has_own_timezone = config.parse_timestamp(first_line).tzinfo is not None
+    # with startregex, raw is a whole entry and the timestamp can be on any of its lines
+    timestamp = first_timestamp(config, lines[0].raw.splitlines(keepends=True))
+    has_own_timezone = timestamp is not None and timestamp.tzinfo is not None
     if not has_own_timezone:
         timezone_name = ask_timezone(console)
         if timezone_name:
