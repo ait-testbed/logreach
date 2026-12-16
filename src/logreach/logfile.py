@@ -77,6 +77,21 @@ def config_factory(logfile_path: str, logtype: LogType, allow_empty_timestamp: b
                           dayfirst=dayfirst, timezone=timezone, start_regex=start_pattern)
 
 
+def first_timestamp(config: LogConfig, lines: list[str]) -> datetime | None:
+    """The timestamp of the first of lines that has one, as parsed: without the
+    config's timezone attached; or None."""
+    # note: every line is parsed like a start line, so a time in the message text
+    # (e.g. "retry in 00:00:30") might be taken as the entry's timestamp, dated today
+    for line in lines:
+        try:
+            timestamp: datetime | None = config.parse_timestamp(line)
+        except NoTimestamp:
+            continue
+        if timestamp is not None:
+            return timestamp
+    return None
+
+
 class Logfile:
     """Reads the lines of a logfile that are in the config's time window.
 
@@ -222,28 +237,16 @@ class Logfile:
         record.end_lineno = record.lineno + len(lines) - 1
 
         if self._search_later_lines:
-            record.timestamp = self._first_timestamp(lines[1:])
-            if record.timestamp is not None:
+            timestamp = first_timestamp(self.config, lines[1:])
+            if timestamp is not None:
+                record.timestamp = self.last_timestamp = self.config.with_timezone(timestamp)
                 record.reason = None
-                self.last_timestamp = record.timestamp
 
         if record.timestamp is None:  # the whole record has no timestamp, so each line counts
             self._add_unparsed(lines[0], record.reason, record.lineno)
             self.unparsed_count += len(lines) - 1
         if self.config.in_range(self.last_timestamp) and self.config.matches(record.raw):
             return record
-        return None
-
-    def _first_timestamp(self, lines: list[str]) -> datetime | None:
-        """The timestamp of the first of lines that has one, or None."""
-        # shortcut: body lines are parsed like start lines, so a bare time in them (e.g. "retry in 00:00:30")
-        # becomes the entry's timestamp with today's date, and with a loose custom datetime_regex a "1.5" can
-        # switch the config to Unix epochs for the rest of the file; upgrade to accepting only lines with a
-        # date if entries put text before their timestamp line
-        for line in lines:
-            timestamp, _ = self._parse_timestamp(line)
-            if timestamp is not None:
-                return timestamp
         return None
 
     def open(self) -> None:
